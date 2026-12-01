@@ -13,6 +13,7 @@ export async function listShows(req, res, next) {
          e.id AS event_id,
          e.title AS event_title,
          e.category,
+         e.poster_url,
          v.id AS venue_id,
          v.name AS venue_name,
          v.city
@@ -40,6 +41,7 @@ export async function getShowSeats(req, res, next) {
          s.base_price,
          s.status,
          e.title AS event_title,
+         e.poster_url,
          v.name AS venue_name,
          v.city
        FROM shows s
