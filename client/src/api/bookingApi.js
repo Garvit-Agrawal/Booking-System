@@ -38,3 +38,11 @@ export function confirmBooking(bookingId, providerEventId) {
     }),
   });
 }
+
+export function fetchBookings() {
+  return request('/api/bookings');
+}
+
+export function fetchBookingById(bookingId) {
+  return request(`/api/bookings/${bookingId}`);
+}

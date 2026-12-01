@@ -55,7 +55,7 @@ export async function getShowSeats(req, res, next) {
       throw new AppError(404, 'Show not found');
     }
 
-    // Read-time expiry: treat expired HELD seats as AVAILABLE without mutating rows on a GET
+    // Read-time expiry: fetch raw state + DB expiry flag, then normalize in JS
     const seatsResult = await pool.query(
       `SELECT
          id,
@@ -64,23 +64,24 @@ export async function getShowSeats(req, res, next) {
          seat_label,
          tier,
          price,
-         CASE
-           WHEN status = 'HELD' AND hold_expires_at < NOW() THEN 'AVAILABLE'::seat_status
-           ELSE status
-         END AS status,
-         CASE
-           WHEN status = 'HELD' AND hold_expires_at < NOW() THEN NULL
-           ELSE hold_expires_at
-         END AS hold_expires_at
+         status,
+         hold_expires_at,
+         (status = 'HELD' AND hold_expires_at < NOW()) AS is_expired
        FROM show_seats
        WHERE show_id = $1
        ORDER BY row_label ASC, seat_number ASC`,
       [showId]
     );
 
+    const seats = seatsResult.rows.map(({ is_expired, ...seat }) => ({
+      ...seat,
+      status: is_expired ? 'AVAILABLE' : seat.status,
+      hold_expires_at: is_expired ? null : seat.hold_expires_at,
+    }));
+
     res.json({
       show: showResult.rows[0],
-      seats: seatsResult.rows,
+      seats,
     });
   } catch (err) {
     next(err);

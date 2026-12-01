@@ -107,7 +107,7 @@ export async function holdSeats(req, res, next) {
     // 3. Create PENDING booking with DB-computed 10-minute expiry
     const { rows: bookingRows } = await client.query(
       `INSERT INTO bookings (user_id, show_id, status, total_amount, idempotency_key, expires_at, updated_at)
-       VALUES ($1, $2, 'PENDING', $3, $4, NOW() + INTERVAL '10 minutes', NOW())
+       VALUES ($1, $2, 'PENDING', $3, $4, NOW() + INTERVAL '1 minutes', NOW())
        RETURNING id, user_id, show_id, status, total_amount, idempotency_key, expires_at, created_at`,
       [userId, showId, totalAmount, idempotencyKey]
     );
@@ -168,6 +168,120 @@ export async function holdSeats(req, res, next) {
     if (client) {
       client.release();
     }
+  }
+}
+
+async function attachSeatsToBookings(bookings) {
+  if (bookings.length === 0) return [];
+
+  const bookingIds = bookings.map((b) => b.id);
+  const { rows: seatRows } = await pool.query(
+    `SELECT
+       bs.booking_id,
+       ss.id,
+       ss.seat_label,
+       ss.tier,
+       bs.price_at_booking AS price
+     FROM booking_seats bs
+     JOIN show_seats ss ON ss.id = bs.show_seat_id
+     WHERE bs.booking_id = ANY($1::uuid[])
+     ORDER BY ss.row_label ASC, ss.seat_number ASC`,
+    [bookingIds]
+  );
+
+  const seatsByBooking = new Map();
+  for (const row of seatRows) {
+    if (!seatsByBooking.has(row.booking_id)) {
+      seatsByBooking.set(row.booking_id, []);
+    }
+    seatsByBooking.get(row.booking_id).push({
+      id: row.id,
+      seat_label: row.seat_label,
+      tier: row.tier,
+      price: row.price,
+    });
+  }
+
+  return bookings.map(({ is_expired, ...b }) => ({
+    ...b,
+    status: is_expired ? 'EXPIRED' : b.status,
+    seats: seatsByBooking.get(b.id) || [],
+  }));
+}
+
+export async function listBookings(req, res, next) {
+  try {
+    const userId = await resolveUserId(req.query?.userId);
+
+    const { rows } = await pool.query(
+      `SELECT
+         b.id,
+         b.show_id,
+         b.status,
+         (b.status = 'PENDING' AND b.expires_at < NOW()) AS is_expired,
+         b.total_amount,
+         b.expires_at,
+         b.confirmed_at,
+         b.created_at,
+         e.title AS event_title,
+         e.category,
+         e.poster_url,
+         v.name AS venue_name,
+         v.city,
+         s.starts_at
+       FROM bookings b
+       JOIN shows s ON s.id = b.show_id
+       JOIN events e ON e.id = s.event_id
+       JOIN venues v ON v.id = s.venue_id
+       WHERE b.user_id = $1
+       ORDER BY b.created_at DESC`,
+      [userId]
+    );
+
+    const bookings = await attachSeatsToBookings(rows);
+    res.json({ bookings });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getBookingById(req, res, next) {
+  try {
+    const { bookingId } = req.params;
+
+    const { rows } = await pool.query(
+      `SELECT
+         b.id,
+         b.user_id,
+         b.show_id,
+         b.status,
+         (b.status = 'PENDING' AND b.expires_at < NOW()) AS is_expired,
+         b.total_amount,
+         b.expires_at,
+         b.confirmed_at,
+         b.created_at,
+         e.title AS event_title,
+         e.category,
+         e.poster_url,
+         v.name AS venue_name,
+         v.city,
+         s.starts_at
+       FROM bookings b
+       JOIN shows s ON s.id = b.show_id
+       JOIN events e ON e.id = s.event_id
+       JOIN venues v ON v.id = s.venue_id
+       WHERE b.id = $1`,
+      [bookingId]
+    );
+
+    if (rows.length === 0) {
+      throw new AppError(404, 'Booking not found');
+    }
+
+    const [booking] = await attachSeatsToBookings(rows);
+    res.json({ booking });
+  } catch (err) {
+    next(err);
   }
 }
 
