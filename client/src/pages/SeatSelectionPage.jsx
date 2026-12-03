@@ -3,10 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { fetchShowSeats, holdSeats } from '../api/bookingApi';
 import SeatGrid from '../components/SeatGrid';
+import { useAuth } from '../context/AuthContext';
 
 export default function SeatSelectionPage() {
   const { showId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [show, setShow] = useState(null);
   const [seats, setSeats] = useState([]);
@@ -70,6 +72,10 @@ export default function SeatSelectionPage() {
 
   async function handleHoldAndProceed() {
     if (selectedIds.length === 0) return;
+    if (!user) {
+      navigate('/login', { state: { from: `/shows/${showId}` } });
+      return;
+    }
     setSubmitting(true);
     setError('');
 

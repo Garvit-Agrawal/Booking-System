@@ -3,6 +3,7 @@ import cors from 'cors';
 import pool from './config/db.js';
 import showsRouter from './routes/shows.routes.js';
 import bookingsRouter from './routes/bookings.routes.js';
+import authRouter from './routes/auth.routes.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 
 const app = express();
@@ -26,6 +27,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
+app.use('/api/auth', authRouter);
 app.use('/api/shows', showsRouter);
 app.use('/api/bookings', bookingsRouter);
 

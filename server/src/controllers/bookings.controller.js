@@ -76,7 +76,7 @@ export async function holdSeats(req, res, next) {
       });
     }
 
-    const userId = await resolveUserId(req.body?.userId);
+    const userId = await resolveUserId(req.user?.id || req.body?.userId);
 
     client = await pool.connect();
     await client.query('BEGIN');
@@ -213,7 +213,7 @@ async function attachSeatsToBookings(bookings) {
 
 export async function listBookings(req, res, next) {
   try {
-    const userId = await resolveUserId(req.query?.userId);
+    const userId = await resolveUserId(req.user?.id || req.query?.userId);
 
     const { rows } = await pool.query(
       `SELECT
