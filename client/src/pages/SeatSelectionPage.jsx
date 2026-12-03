@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import { fetchShowSeats, holdSeats } from '../api/bookingApi';
 import SeatGrid from '../components/SeatGrid';
 
@@ -33,6 +34,17 @@ export default function SeatSelectionPage() {
 
   useEffect(() => {
     loadSeats();
+
+    const socket = io();
+    socket.emit('join:show', showId);
+    socket.on('seats:updated', () => {
+      loadSeats();
+    });
+
+    return () => {
+      socket.emit('leave:show', showId);
+      socket.disconnect();
+    };
   }, [showId]);
 
   const selectedSeats = useMemo(

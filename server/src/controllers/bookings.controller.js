@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import pool from '../config/db.js';
+import { emitShowSeatsUpdated } from '../config/socket.js';
 import { AppError } from '../middlewares/errorHandler.js';
 
 const DEFAULT_CUSTOMER_EMAIL = 'rahul@tickethub.local';
@@ -137,6 +138,7 @@ export async function holdSeats(req, res, next) {
     );
 
     await client.query('COMMIT');
+    emitShowSeatsUpdated(showId);
 
     return res.status(201).json({
       booking,
@@ -384,6 +386,7 @@ export async function confirmBooking(req, res, next) {
         );
       }
       await client.query('COMMIT');
+      emitShowSeatsUpdated(booking.show_id);
       throw new AppError(410, 'Booking hold has expired');
     }
 
@@ -434,6 +437,7 @@ export async function confirmBooking(req, res, next) {
     );
 
     await client.query('COMMIT');
+    emitShowSeatsUpdated(booking.show_id);
 
     return res.status(200).json({
       booking: confirmedRows[0],
